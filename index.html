@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Cuenta del Bar</title>
+<style>
+  :root{
+    --bg:#faf6f0; --surface:#ffffff; --surface-2:#f3ece1; --border:#e6dccb;
+    --text:#2b231a; --text-dim:#6b5e4d; --accent:#b5651d; --accent-2:#8a4a12;
+    --danger:#b3261e; --ok:#3f7d3f; --shadow:0 2px 10px rgba(60,40,10,.08);
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#1b1712; --surface:#262019; --surface-2:#30281f; --border:#413527;
+      --text:#f1e9dc; --text-dim:#b9ab93; --accent:#e08a3c; --accent-2:#f0a85c;
+      --danger:#ff6b63; --ok:#6fbf6f; --shadow:0 2px 14px rgba(0,0,0,.4);
+    }
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding-bottom:env(safe-area-inset-bottom);min-height:100vh;}
+  button{font-family:inherit;}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  .hidden{display:none!important;}
+  .btn{border:none;border-radius:999px;padding:12px 18px;font-weight:700;font-size:.95rem;cursor:pointer;}
+  .btn-primary{background:var(--accent);color:#fff;}
+  .btn-primary:disabled{opacity:.45;}
+  .btn-ghost{background:var(--surface-2);color:var(--text);border:1px solid var(--border);}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);}
+  input[type=text]{padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font-size:1rem;width:100%;}
+  input[type=text]:focus,input[type=number]:focus{outline:2px solid var(--accent);}
+</style>
+</head>
+<body>
+
+<!-- ===================== LANDING ===================== -->
+<div id="screenLanding" style="max-width:420px;margin:0 auto;padding:40px 20px;">
+  <h1 style="font-size:1.6rem;margin:0 0 4px;">🍻 Cuenta del Bar</h1>
+  <p style="color:var(--text-dim);margin:0 0 28px;font-size:.95rem;">Una cuenta compartida para la ronda. Crea una nueva o únete con el código que te hayan pasado. No hace falta cuenta ni registrarse.</p>
+
+  <div class="card" style="padding:18px;margin-bottom:16px;">
+    <h2 style="font-size:1rem;margin:0 0 10px;">Crear una cuenta nueva</h2>
+    <input type="text" id="creatorNameInput" placeholder="Tu nombre" autocomplete="off" style="margin-bottom:10px;">
+    <button class="btn btn-primary" id="createBtn" style="width:100%;">Crear cuenta</button>
+  </div>
+
+  <div class="card" style="padding:18px;">
+    <h2 style="font-size:1rem;margin:0 0 10px;">Unirme con un código</h2>
+    <input type="text" id="joinCodeInput" placeholder="Código (ej. K7M3P)" autocomplete="off" style="margin-bottom:10px;text-transform:uppercase;">
+    <input type="text" id="joinNameInput" placeholder="Tu nombre" autocomplete="off" style="margin-bottom:10px;">
+    <button class="btn btn-primary" id="joinBtn" style="width:100%;">Entrar</button>
+    <p id="joinError" style="color:var(--danger);font-size:.85rem;margin:8px 0 0;"></p>
+  </div>
+
+  <p id="landingStatus" style="color:var(--text-dim);font-size:.85rem;margin-top:18px;"></p>
+</div>
+
+<!-- ===================== HOME ===================== -->
+<div id="screenHome" class="hidden">
+  <header style="padding:env(safe-area-inset-top) 16px 12px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;">
+      <div>
+        <p style="font-size:1.2rem;font-weight:700;margin:0;">🍻 Cuenta del Bar</p>
+        <p style="font-size:.8rem;color:var(--text-dim);margin:2px 0 0;" id="connStatus">Conectando…</p>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:.72rem;color:var(--text-dim);">Código</div>
+        <div style="font-size:1.1rem;font-weight:800;letter-spacing:.06em;" id="codeDisplay">—</div>
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+      <button class="btn btn-ghost" id="copyLinkBtn" style="flex:1 1 45%;font-size:.85rem;padding:9px 10px;">🔗 Copiar enlace</button>
+      <button class="btn btn-ghost" id="miCuentaBtn" style="flex:1 1 45%;font-size:.85rem;padding:9px 10px;">🙋 Mi cuenta</button>
+      <button class="btn btn-ghost" id="totalsBtn" style="flex:1 1 45%;font-size:.85rem;padding:9px 10px;">🔢 Totales pedidos</button>
+      <button class="btn btn-ghost" id="pricesBtn" style="flex:1 1 45%;font-size:.85rem;padding:9px 10px;">💶 Precios</button>
+      <button class="btn btn-ghost" id="summaryBtn" style="flex:1 1 45%;font-size:.85rem;padding:9px 10px;">👥 Por persona</button>
+    </div>
+  </header>
+
+  <main style="padding:14px 16px 150px;max-width:640px;margin:0 auto;">
+    <div id="miCuentaPanel" class="card hidden" style="padding:14px;margin-bottom:16px;">
+      <h3 style="margin:0 0 8px;font-size:1rem;" id="miCuentaTitle">Mi cuenta</h3>
+      <div id="miCuentaBody" style="font-size:.9rem;"></div>
+      <p style="font-size:.75rem;color:var(--text-dim);margin:8px 0 0;">Solo lo que has pedido tú en este móvil (según el nombre con el que entraste).</p>
+    </div>
+
+    <div id="totalsPanel" class="card hidden" style="padding:14px;margin-bottom:16px;">
+      <h3 style="margin:0 0 8px;font-size:1rem;">Total de cosas pedidas</h3>
+      <div id="moneyBreakdown" style="font-size:.9rem;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border);"></div>
+      <div id="totalsBody" style="font-size:.9rem;"></div>
+      <p style="font-size:.75rem;color:var(--text-dim);margin:8px 0 0;">Cuenta de unidades pedidas de cada cosa, aunque esté pagada aparte.</p>
+    </div>
+
+    <div id="pricesPanel" class="card hidden" style="padding:14px;margin-bottom:16px;">
+      <h3 style="margin:0 0 10px;font-size:1rem;">Precios de hoy</h3>
+      <div id="pricesBody"></div>
+      <p style="font-size:.75rem;color:var(--text-dim);margin:8px 0 0;">Pon el precio de cada producto; se aplica a todo lo pedido de ese tipo.</p>
+    </div>
+
+    <div id="summaryPanel" class="card hidden" style="padding:14px;margin-bottom:16px;">
+      <h3 style="margin:0 0 8px;font-size:1rem;">Resumen por persona</h3>
+      <div id="summaryBody" style="font-size:.9rem;"></div>
+      <p style="font-size:.75rem;color:var(--text-dim);margin:8px 0 0;">Lo que ha pedido cada una. La cifra en negrita es lo pendiente de pagar en grupo (no incluye lo pagado aparte).</p>
+    </div>
+
+    <div id="feedList"></div>
+  </main>
+
+  <button id="openPickerBtn" aria-label="Añadir pedido" style="position:fixed;right:18px;bottom:96px;width:58px;height:58px;border-radius:50%;background:var(--accent);color:#fff;border:none;font-size:1.6rem;box-shadow:var(--shadow);cursor:pointer;z-index:6;">+</button>
+
+  <footer style="position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--border);padding:14px 16px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -2px 10px rgba(0,0,0,.08);">
+    <div style="display:flex;align-items:baseline;justify-content:space-between;max-width:640px;margin:0 auto;">
+      <span style="font-size:.85rem;color:var(--text-dim);">Total a pagar</span>
+      <span style="font-size:1.5rem;font-weight:800;" id="totalAmount">0,00 €</span>
+    </div>
+    <p style="font-size:.72rem;color:var(--text-dim);margin:2px 0 0;text-align:right;" id="pendingNote"></p>
+  </footer>
+</div>
+
+<!-- ===================== PICKER MODAL ===================== -->
+<div id="pickerModal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;">
+  <div class="card" style="width:100%;max-height:85vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <h3 style="margin:0;font-size:1.05rem;">¿Qué has pedido?</h3>
+      <button id="closePickerBtn" class="btn btn-ghost" style="padding:6px 12px;font-size:.85rem;">Cancelar</button>
+    </div>
+    <div id="pickerGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;"></div>
+
+    <div id="customRow" style="display:flex;gap:8px;margin-bottom:14px;">
+      <input type="text" id="customInput" placeholder="Otro (escribe qué es)" autocomplete="off">
+      <button class="btn btn-ghost" id="customAddBtn">+1</button>
+    </div>
+
+    <div id="customAddedList" style="font-size:.85rem;color:var(--text-dim);margin-bottom:10px;"></div>
+
+    <button class="btn btn-primary" id="confirmPickerBtn" style="width:100%;" disabled>Añadir pedido</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var PRODUCTS = [
+    {key:'doble', label:'Doble', icon:'🍺'},
+    {key:'tinto-verano', label:'Tinto de verano', icon:'🍷'},
+    {key:'coca-cola', label:'Coca Cola', icon:'🥤'},
+    {key:'fanta', label:'Fanta', icon:'🍊'},
+    {key:'aquarius', label:'Aquarius', icon:'🍋'},
+    {key:'cerveza-00', label:'Cerveza 0,0', icon:'🍻'},
+    {key:'doble-limon', label:'Doble con limón', icon:'🍺🍋'},
+    {key:'cafe', label:'Café', icon:'☕'},
+    {key:'colacao', label:'Cola Cao', icon:'🍫'}
+  ];
+  var PRODUCT_BY_KEY = {};
+  PRODUCTS.forEach(function(p){ PRODUCT_BY_KEY[p.key] = p; });
+
+  var sessionCode = null;
+  var myName = null;
+  var sessionData = {prices:{}};
+  var itemsCache = new Map();
+  var customLabels = {};
+  var pickerCounts = {};
+  var pendingRerender = false;
+  var anyFieldFocused = false;
+  var pollTimer = null;
+
+  function el(id){ return document.getElementById(id); }
+  function setText(node, text){ node.textContent = text == null ? '' : String(text); }
+  function formatEuro(n){ return n.toLocaleString('es-ES', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' €'; }
+  function slug(s){
+    return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'').slice(0,24) || 'otro';
+  }
+  function validCode(c){ return /^[a-z0-9]{3,10}$/.test(c || ''); }
+
+  function storedNameFor(code){
+    try{ return localStorage.getItem('bartab_name_' + code) || ''; }catch(e){ return ''; }
+  }
+  function storeNameFor(code, name){
+    try{ localStorage.setItem('bartab_name_' + code, name); }catch(e){}
+  }
+
+  async function api(path, options){
+    var res = await fetch('/api' + path, Object.assign({
+      headers: {'Content-Type': 'application/json'}
+    }, options));
+    if (!res.ok){
+      var err = new Error('http_' + res.status);
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  }
+
+  // ===================================================================
+  // LANDING
+  // ===================================================================
+  function showLanding(statusMsg){
+    el('screenHome').classList.add('hidden');
+    el('screenLanding').classList.remove('hidden');
+    setText(el('landingStatus'), statusMsg || '');
+  }
+
+  function wireLanding(){
+    el('createBtn').addEventListener('click', async function(){
+      var name = el('creatorNameInput').value.trim();
+      if (!name){ setText(el('landingStatus'), 'Pon tu nombre primero.'); return; }
+      el('createBtn').disabled = true;
+      try{
+        var r = await api('/sessions', {method:'POST'});
+        storeNameFor(r.code, name);
+        location.hash = r.code;
+        enterSession(r.code, name);
+      }catch(e){
+        el('createBtn').disabled = false;
+        setText(el('landingStatus'), 'No se pudo crear la cuenta. Inténtalo de nuevo.');
+      }
+    });
+
+    el('joinBtn').addEventListener('click', async function(){
+      var code = el('joinCodeInput').value.trim().toLowerCase();
+      var name = el('joinNameInput').value.trim();
+      setText(el('joinError'), '');
+      if (!validCode(code)){ setText(el('joinError'), 'Ese código no parece válido.'); return; }
+      if (!name){ setText(el('joinError'), 'Pon tu nombre.'); return; }
+      el('joinBtn').disabled = true;
+      try{
+        await api('/sessions/' + code);
+      }catch(e){
+        el('joinBtn').disabled = false;
+        setText(el('joinError'), e.status === 404 ? 'No existe ninguna cuenta con ese código.' : 'No se pudo comprobar el código.');
+        return;
+      }
+      storeNameFor(code, name);
+      location.hash = code;
+      enterSession(code, name);
+    });
+  }
+
+  // ===================================================================
+  // SESSION / HOME
+  // ===================================================================
+  function enterSession(code, name){
+    sessionCode = code;
+    myName = name;
+    itemsCache.clear();
+    el('screenLanding').classList.add('hidden');
+    el('screenHome').classList.remove('hidden');
+    setText(el('codeDisplay'), code.toUpperCase());
+    setStatus('Conectando…');
+    startPolling();
+  }
+
+  function setStatus(text){ setText(el('connStatus'), text); }
+
+  function startPolling(){
+    if (pollTimer) clearInterval(pollTimer);
+    fetchState();
+    pollTimer = setInterval(fetchState, 2500);
+  }
+
+  async function fetchState(){
+    try{
+      var data = await api('/sessions/' + sessionCode);
+      sessionData.prices = data.prices || {};
+      itemsCache.clear();
+      Object.keys(data.items || {}).forEach(function(id){ itemsCache.set(id, data.items[id]); });
+      setStatus('Conectado · se actualiza cada pocos segundos');
+      renderAll();
+    }catch(e){
+      setStatus('No se pudo conectar con el servidor.');
+    }
+  }
+
+  function priceFor(key){
+    var v = sessionData.prices ? sessionData.prices[key] : undefined;
+    return (typeof v === 'number' && !isNaN(v)) ? v : null;
+  }
+  function labelFor(key){
+    if (PRODUCT_BY_KEY[key]) return PRODUCT_BY_KEY[key].label;
+    return customLabels[key] || key;
+  }
+  function iconFor(key){
+    if (PRODUCT_BY_KEY[key]) return PRODUCT_BY_KEY[key].icon;
+    return '🧾';
+  }
+
+  function computeTotals(){
+    var total = 0, pending = 0;
+    var byPerson = {};
+    itemsCache.forEach(function(it){
+      if (it.paidIndividually) return;
+      (it.products || []).forEach(function(p){
+        if (p.label) customLabels[p.key] = p.label;
+        var price = priceFor(p.key);
+        if (price === null){ pending++; return; }
+        var sub = price * p.qty;
+        total += sub;
+        var who = (it.person || 'Sin nombre').trim() || 'Sin nombre';
+        byPerson[who] = (byPerson[who] || 0) + sub;
+      });
+    });
+    return {total: total, pending: pending, byPerson: byPerson};
+  }
+
+  function computeUnitCounts(){
+    var counts = {};
+    var grandTotal = 0, grandPaid = 0, grandPending = 0;
+    itemsCache.forEach(function(it){
+      (it.products || []).forEach(function(p){
+        if (p.label) customLabels[p.key] = p.label;
+        if (!counts[p.key]) counts[p.key] = {total:0, paid:0, pending:0};
+        counts[p.key].total += p.qty;
+        grandTotal += p.qty;
+        if (it.paidIndividually){
+          counts[p.key].paid += p.qty;
+          grandPaid += p.qty;
+        } else {
+          counts[p.key].pending += p.qty;
+          grandPending += p.qty;
+        }
+      });
+    });
+    return {counts: counts, grandTotal: grandTotal, grandPaid: grandPaid, grandPending: grandPending};
+  }
+
+  function computeMoneyBreakdown(){
+    var total = 0, paidAside = 0, pendingCount = 0;
+    itemsCache.forEach(function(it){
+      (it.products || []).forEach(function(p){
+        var price = priceFor(p.key);
+        if (price === null){ pendingCount++; return; }
+        var sub = price * p.qty;
+        total += sub;
+        if (it.paidIndividually) paidAside += sub;
+      });
+    });
+    return {total: total, paidAside: paidAside, pending: total - paidAside, pendingCount: pendingCount};
+  }
+
+  function renderMoneyBreakdown(){
+    var box = el('moneyBreakdown');
+    box.innerHTML = '';
+    var m = computeMoneyBreakdown();
+    function row(label, value, bold){
+      var r = document.createElement('div');
+      r.style.cssText = 'display:flex;justify-content:space-between;padding:3px 0;' + (bold ? 'font-weight:800;' : '');
+      var n = document.createElement('span'); setText(n, label);
+      var v = document.createElement('span'); setText(v, formatEuro(value));
+      r.appendChild(n); r.appendChild(v);
+      return r;
+    }
+    box.appendChild(row('Total pedido', m.total, true));
+    box.appendChild(row('Ya pagado aparte', m.paidAside));
+    box.appendChild(row('Pendiente (a pagar en grupo)', m.pending, true));
+    if (m.pendingCount){
+      var note = document.createElement('p');
+      note.style.cssText = 'font-size:.75rem;color:var(--text-dim);margin:6px 0 0;';
+      setText(note, '(' + m.pendingCount + ' línea(s) todavía sin precio, no están incluidas)');
+      box.appendChild(note);
+    }
+  }
+
+  function renderAll(){
+    if (anyFieldFocused){ pendingRerender = true; return; }
+    pendingRerender = false;
+
+    var totals = computeTotals();
+    setText(el('totalAmount'), formatEuro(totals.total));
+    setText(el('pendingNote'), totals.pending ? (totals.pending + ' línea(s) sin precio todavía') : '');
+    renderSummary();
+    renderMiCuenta();
+    renderMoneyBreakdown();
+    renderTotals();
+    renderPrices();
+    renderFeed();
+  }
+
+  function computePersonBreakdown(filterName){
+    var persons = {}; // key (lowercase) -> {display, products:{key:qty}, total, paidAside, pendingCount}
+    itemsCache.forEach(function(it){
+      var display = (it.person || 'Sin nombre').trim() || 'Sin nombre';
+      var key = display.toLowerCase();
+      if (filterName && key !== filterName.trim().toLowerCase()) return;
+      if (!persons[key]) persons[key] = {display: display, products: {}, total: 0, paidAside: 0, pendingCount: 0};
+      var p = persons[key];
+      (it.products || []).forEach(function(prod){
+        if (prod.label) customLabels[prod.key] = prod.label;
+        p.products[prod.key] = (p.products[prod.key] || 0) + prod.qty;
+        var price = priceFor(prod.key);
+        if (price === null){ p.pendingCount++; return; }
+        var sub = price * prod.qty;
+        p.total += sub;
+        if (it.paidIndividually) p.paidAside += sub;
+      });
+    });
+    return persons;
+  }
+
+  function buildPersonCard(p, showName){
+    var card = document.createElement('div');
+    card.style.cssText = 'padding:8px 0;border-bottom:1px solid var(--border);';
+
+    var head = document.createElement('div');
+    head.style.cssText = 'display:flex;justify-content:space-between;font-weight:800;';
+    var n = document.createElement('span'); setText(n, showName ? p.display : 'Pendiente de pagar');
+    var v = document.createElement('span'); setText(v, formatEuro(p.total - p.paidAside));
+    head.appendChild(n); head.appendChild(v);
+    card.appendChild(head);
+
+    var keys = Object.keys(p.products).sort(function(a,b){ return p.products[b] - p.products[a]; });
+    if (keys.length){
+      var detail = document.createElement('div');
+      detail.style.cssText = 'color:var(--text-dim);font-size:.82rem;margin-top:3px;';
+      setText(detail, keys.map(function(k){
+        return iconFor(k) + (p.products[k] > 1 ? ' x' + p.products[k] : '') + ' ' + labelFor(k);
+      }).join('  ·  '));
+      card.appendChild(detail);
+    }
+
+    if (p.paidAside > 0){
+      var paidLine = document.createElement('div');
+      paidLine.style.cssText = 'color:var(--ok);font-size:.82rem;margin-top:2px;';
+      setText(paidLine, '✅ Ya pagado aparte: ' + formatEuro(p.paidAside));
+      card.appendChild(paidLine);
+    }
+    if (p.pendingCount){
+      var note = document.createElement('div');
+      note.style.cssText = 'color:var(--text-dim);font-size:.78rem;margin-top:2px;';
+      setText(note, '(' + p.pendingCount + ' producto(s) todavía sin precio)');
+      card.appendChild(note);
+    }
+    return card;
+  }
+
+  function renderMiCuenta(){
+    var body = el('miCuentaBody');
+    body.innerHTML = '';
+    setText(el('miCuentaTitle'), 'Mi cuenta' + (myName ? ' · ' + myName : ''));
+    if (!myName){
+      var p0 = document.createElement('p');
+      p0.style.color = 'var(--text-dim)';
+      setText(p0, 'No se ha detectado tu nombre.');
+      body.appendChild(p0);
+      return;
+    }
+    var persons = computePersonBreakdown(myName);
+    var keys = Object.keys(persons);
+    if (!keys.length){
+      var p = document.createElement('p');
+      p.style.color = 'var(--text-dim)';
+      setText(p, 'Todavía no has pedido nada.');
+      body.appendChild(p);
+      return;
+    }
+    body.appendChild(buildPersonCard(persons[keys[0]], false));
+  }
+
+  function renderSummary(){
+    var body = el('summaryBody');
+    body.innerHTML = '';
+    var persons = computePersonBreakdown();
+    var keys = Object.keys(persons).sort(function(a,b){ return persons[a].display.localeCompare(persons[b].display); });
+    if (!keys.length){
+      var p = document.createElement('p');
+      p.style.color = 'var(--text-dim)';
+      setText(p, 'Todavía no hay nada pedido.');
+      body.appendChild(p);
+      return;
+    }
+    keys.forEach(function(key){
+      body.appendChild(buildPersonCard(persons[key], true));
+    });
+  }
+
+  function renderTotals(){
+    var body = el('totalsBody');
+    body.innerHTML = '';
+    var data = computeUnitCounts();
+    var keys = Object.keys(data.counts).sort(function(a,b){ return data.counts[b].total - data.counts[a].total; });
+    if (!keys.length){
+      var p = document.createElement('p');
+      p.style.color = 'var(--text-dim)';
+      setText(p, 'Todavía no se ha pedido nada.');
+      body.appendChild(p);
+      return;
+    }
+    keys.forEach(function(key){
+      var c = data.counts[key];
+      var row = document.createElement('div');
+      row.style.cssText = 'padding:6px 0;border-bottom:1px solid var(--border);';
+
+      var top = document.createElement('div');
+      top.style.cssText = 'display:flex;justify-content:space-between;';
+      var n = document.createElement('span');
+      n.style.fontWeight = '700';
+      setText(n, iconFor(key) + ' ' + labelFor(key));
+      var v = document.createElement('span');
+      v.style.fontWeight = '700';
+      setText(v, 'x' + c.total);
+      top.appendChild(n); top.appendChild(v);
+
+      var detail = document.createElement('div');
+      detail.style.cssText = 'display:flex;gap:10px;color:var(--text-dim);font-size:.82rem;margin-top:2px;';
+      var paidSpan = document.createElement('span');
+      setText(paidSpan, '✅ Pagados x' + c.paid);
+      var pendingSpan = document.createElement('span');
+      setText(pendingSpan, '⏳ Pendientes x' + c.pending);
+      detail.appendChild(paidSpan); detail.appendChild(pendingSpan);
+
+      row.appendChild(top);
+      row.appendChild(detail);
+      body.appendChild(row);
+    });
+    var totalRow = document.createElement('div');
+    totalRow.style.cssText = 'padding:8px 0 0;margin-top:4px;';
+    var totalTop = document.createElement('div');
+    totalTop.style.cssText = 'display:flex;justify-content:space-between;font-weight:800;';
+    var tn = document.createElement('span'); setText(tn, 'Total unidades');
+    var tv = document.createElement('span'); setText(tv, 'x' + data.grandTotal);
+    totalTop.appendChild(tn); totalTop.appendChild(tv);
+    var totalDetail = document.createElement('div');
+    totalDetail.style.cssText = 'display:flex;gap:10px;color:var(--text-dim);font-size:.82rem;margin-top:2px;';
+    var tp = document.createElement('span'); setText(tp, '✅ Pagadas x' + data.grandPaid);
+    var tq = document.createElement('span'); setText(tq, '⏳ Pendientes x' + data.grandPending);
+    totalDetail.appendChild(tp); totalDetail.appendChild(tq);
+    totalRow.appendChild(totalTop);
+    totalRow.appendChild(totalDetail);
+    body.appendChild(totalRow);
+  }
+
+  function renderPrices(){
+    var body = el('pricesBody');
+    var focusedKey = null;
+    var active = document.activeElement;
+    if (active && active.dataset && active.dataset.priceKey) focusedKey = active.dataset.priceKey;
+    if (focusedKey) return;
+
+    body.innerHTML = '';
+    var keys = PRODUCTS.map(function(p){return p.key;});
+    Object.keys(customLabels).forEach(function(k){ if (keys.indexOf(k) === -1) keys.push(k); });
+
+    keys.forEach(function(key){
+      var row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:5px 0;';
+      var lab = document.createElement('span');
+      lab.style.cssText = 'flex:1;';
+      setText(lab, iconFor(key) + ' ' + labelFor(key));
+      var input = document.createElement('input');
+      input.type = 'number'; input.min = '0'; input.step = '0.01';
+      input.placeholder = '0,00';
+      input.dataset.priceKey = key;
+      input.style.cssText = 'width:80px;padding:7px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);text-align:right;';
+      var pv = priceFor(key);
+      if (pv !== null) input.value = pv;
+      input.addEventListener('focus', function(){ anyFieldFocused = true; });
+      input.addEventListener('blur', function(){
+        anyFieldFocused = false;
+        var v = parseFloat(input.value);
+        api('/sessions/' + sessionCode + '/prices', {
+          method: 'PATCH',
+          body: JSON.stringify({key: key, price: isNaN(v) ? null : v})
+        }).then(fetchState).catch(function(){});
+        if (pendingRerender) renderAll();
+      });
+      input.addEventListener('keydown', function(e){ if (e.key === 'Enter') input.blur(); });
+      row.appendChild(lab); row.appendChild(input);
+      body.appendChild(row);
+    });
+  }
+
+  function renderFeed(){
+    var list = el('feedList');
+    list.innerHTML = '';
+    if (!itemsCache.size){
+      var empty = document.createElement('div');
+      empty.style.cssText = 'text-align:center;color:var(--text-dim);padding:30px 10px;font-size:.92rem;';
+      setText(empty, 'Nadie ha añadido nada todavía. ¡Pulsa el + para empezar! 🍹');
+      list.appendChild(empty);
+      return;
+    }
+    var entries = Array.from(itemsCache.entries());
+    entries.sort(function(a,b){ return (b[1].createdAt||0) - (a[1].createdAt||0); });
+    entries.forEach(function(entry){
+      list.appendChild(buildFeedRow(entry[0], entry[1]));
+    });
+  }
+
+  function buildFeedRow(id, it){
+    var row = document.createElement('div');
+    row.className = 'card';
+    row.style.cssText = 'padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px;' + (it.paidIndividually ? 'opacity:.5;' : '');
+
+    var main = document.createElement('div');
+    main.style.cssText = 'flex:1;min-width:0;';
+    var nameEl = document.createElement('div');
+    nameEl.style.cssText = 'font-weight:700;font-size:.9rem;' + (it.paidIndividually ? 'text-decoration:line-through;' : '');
+    setText(nameEl, it.person || 'Sin nombre');
+    var itemsEl = document.createElement('div');
+    itemsEl.style.cssText = 'font-size:.85rem;color:var(--text-dim);' + (it.paidIndividually ? 'text-decoration:line-through;' : '');
+    var parts = (it.products || []).map(function(p){
+      return iconFor(p.key) + (p.qty > 1 ? ' x' + p.qty : '') + ' ' + labelFor(p.key);
+    });
+    setText(itemsEl, parts.join('  ·  '));
+    main.appendChild(nameEl);
+    main.appendChild(itemsEl);
+
+    var sub = 0, hasPending = false;
+    (it.products || []).forEach(function(p){
+      var price = priceFor(p.key);
+      if (price === null) hasPending = true; else sub += price * p.qty;
+    });
+    var subEl = document.createElement('div');
+    subEl.style.cssText = 'font-size:.85rem;font-weight:700;white-space:nowrap;';
+    setText(subEl, hasPending ? '…' : formatEuro(sub));
+
+    var paidBtn = document.createElement('button');
+    paidBtn.style.cssText = 'border:none;background:' + (it.paidIndividually ? 'var(--surface-2)' : 'transparent') + ';font-size:1.05rem;cursor:pointer;padding:4px;border-radius:8px;';
+    paidBtn.title = it.paidIndividually ? 'Marcado como pagado aparte' : 'Marcar como pagado aparte';
+    setText(paidBtn, it.paidIndividually ? '✅' : '💳');
+    paidBtn.addEventListener('click', function(){
+      api('/sessions/' + sessionCode + '/items/' + id, {
+        method: 'PATCH',
+        body: JSON.stringify({paidIndividually: !it.paidIndividually})
+      }).then(fetchState).catch(function(){});
+    });
+
+    var delBtn = document.createElement('button');
+    delBtn.style.cssText = 'border:none;background:transparent;font-size:1.05rem;cursor:pointer;padding:4px;border-radius:8px;';
+    setText(delBtn, '🗑️');
+    var confirming = false;
+    delBtn.addEventListener('click', function(){
+      if (!confirming){
+        confirming = true;
+        delBtn.style.cssText += 'color:var(--danger);font-size:.75rem;font-weight:700;background:var(--surface-2);padding:4px 8px;';
+        setText(delBtn, '¿Seguro?');
+        setTimeout(function(){
+          if (confirming){
+            confirming = false;
+            delBtn.style.cssText = 'border:none;background:transparent;font-size:1.05rem;cursor:pointer;padding:4px;border-radius:8px;';
+            setText(delBtn, '🗑️');
+          }
+        }, 3000);
+      } else {
+        api('/sessions/' + sessionCode + '/items/' + id, {method: 'DELETE'}).then(fetchState).catch(function(){});
+      }
+    });
+
+    row.appendChild(main);
+    row.appendChild(subEl);
+    row.appendChild(paidBtn);
+    row.appendChild(delBtn);
+    return row;
+  }
+
+  // ===================================================================
+  // PICKER MODAL
+  // ===================================================================
+  function openPicker(){
+    pickerCounts = {};
+    renderPickerGrid();
+    el('customAddedList').innerHTML = '';
+    el('customInput').value = '';
+    updateConfirmBtn();
+    el('pickerModal').classList.remove('hidden');
+  }
+  function closePicker(){
+    el('pickerModal').classList.add('hidden');
+  }
+  function updateConfirmBtn(){
+    var total = Object.values(pickerCounts).reduce(function(a,b){return a+b;}, 0) + customAdds.reduce(function(a,c){return a+c.qty;},0);
+    el('confirmPickerBtn').disabled = total === 0;
+    setText(el('confirmPickerBtn'), total > 0 ? ('Añadir pedido (' + total + ')') : 'Añadir pedido');
+  }
+  function renderPickerGrid(){
+    var grid = el('pickerGrid');
+    grid.innerHTML = '';
+    PRODUCTS.forEach(function(p){
+      grid.appendChild(buildPickerTile(p.key, p.icon, p.label));
+    });
+  }
+  function buildPickerTile(key, icon, label){
+    var tile = document.createElement('button');
+    tile.type = 'button';
+    tile.style.cssText = 'position:relative;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px 6px 10px;text-align:center;cursor:pointer;';
+    var ic = document.createElement('div'); ic.style.fontSize = '1.7rem'; setText(ic, icon);
+    var lb = document.createElement('div'); lb.style.cssText = 'font-size:.75rem;color:var(--text-dim);margin-top:2px;'; setText(lb, label);
+    var badge = document.createElement('div');
+    badge.style.cssText = 'position:absolute;top:4px;right:6px;background:var(--accent);color:#fff;border-radius:999px;min-width:20px;height:20px;font-size:.72rem;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px;';
+    badge.classList.add('hidden');
+    tile.appendChild(ic); tile.appendChild(lb); tile.appendChild(badge);
+    tile.addEventListener('click', function(){
+      pickerCounts[key] = (pickerCounts[key] || 0) + 1;
+      if (pickerCounts[key] > 30) pickerCounts[key] = 30;
+      setText(badge, pickerCounts[key]);
+      badge.classList.remove('hidden');
+      updateConfirmBtn();
+    });
+    tile.addEventListener('contextmenu', function(e){
+      e.preventDefault();
+      if (pickerCounts[key] > 0){
+        pickerCounts[key]--;
+        if (pickerCounts[key] <= 0){ delete pickerCounts[key]; badge.classList.add('hidden'); }
+        else setText(badge, pickerCounts[key]);
+        updateConfirmBtn();
+      }
+    });
+    return tile;
+  }
+
+  var customAdds = [];
+  function wirePicker(){
+    el('openPickerBtn').addEventListener('click', openPicker);
+    el('closePickerBtn').addEventListener('click', closePicker);
+    el('pickerModal').addEventListener('click', function(e){ if (e.target === el('pickerModal')) closePicker(); });
+
+    el('customAddBtn').addEventListener('click', function(){
+      var text = el('customInput').value.trim();
+      if (!text) return;
+      var key = 'custom-' + slug(text);
+      customLabels[key] = text;
+      var existing = customAdds.find(function(c){ return c.key === key; });
+      if (existing) existing.qty++;
+      else customAdds.push({key: key, qty: 1, label: text});
+      el('customInput').value = '';
+      renderCustomAddedList();
+      updateConfirmBtn();
+    });
+
+    el('confirmPickerBtn').addEventListener('click', async function(){
+      var products = [];
+      Object.keys(pickerCounts).forEach(function(key){
+        if (pickerCounts[key] > 0) products.push({key: key, qty: pickerCounts[key]});
+      });
+      customAdds.forEach(function(c){ products.push({key: c.key, qty: c.qty, label: c.label}); });
+      if (!products.length) return;
+      el('confirmPickerBtn').disabled = true;
+      try{
+        await api('/sessions/' + sessionCode + '/items', {
+          method: 'POST',
+          body: JSON.stringify({person: myName, products: products})
+        });
+      }catch(e){}
+      pickerCounts = {};
+      customAdds = [];
+      closePicker();
+      fetchState();
+    });
+  }
+  function renderCustomAddedList(){
+    var box = el('customAddedList');
+    box.innerHTML = '';
+    if (!customAdds.length) return;
+    customAdds.forEach(function(c){
+      var line = document.createElement('div');
+      setText(line, '🧾 ' + c.label + (c.qty > 1 ? ' x' + c.qty : ''));
+      box.appendChild(line);
+    });
+  }
+
+  // ===================================================================
+  // GLOBAL UI WIRING
+  // ===================================================================
+  function wireHome(){
+    el('copyLinkBtn').addEventListener('click', async function(){
+      var text = location.href;
+      try{
+        await navigator.clipboard.writeText(text);
+        setText(el('copyLinkBtn'), '✅ Copiado');
+      }catch(e){
+        setText(el('copyLinkBtn'), 'Código: ' + sessionCode.toUpperCase());
+      }
+      setTimeout(function(){ setText(el('copyLinkBtn'), '🔗 Copiar enlace'); }, 2200);
+    });
+    function togglePanel(id){
+      var panels = ['miCuentaPanel', 'totalsPanel', 'pricesPanel', 'summaryPanel'];
+      panels.forEach(function(p){
+        if (p === id) el(p).classList.toggle('hidden');
+        else el(p).classList.add('hidden');
+      });
+    }
+    el('miCuentaBtn').addEventListener('click', function(){ togglePanel('miCuentaPanel'); });
+    el('totalsBtn').addEventListener('click', function(){ togglePanel('totalsPanel'); });
+    el('pricesBtn').addEventListener('click', function(){ togglePanel('pricesPanel'); });
+    el('summaryBtn').addEventListener('click', function(){ togglePanel('summaryPanel'); });
+  }
+
+  async function boot(){
+    wireLanding();
+    wireHome();
+    wirePicker();
+
+    var hashCode = (location.hash || '').replace('#','').toLowerCase();
+    if (validCode(hashCode)){
+      var remembered = storedNameFor(hashCode);
+      if (remembered){
+        enterSession(hashCode, remembered);
+      } else {
+        try{
+          await api('/sessions/' + hashCode);
+          el('joinCodeInput').value = hashCode.toUpperCase();
+          showLanding('Esta cuenta ya existe: pon tu nombre para unirte.');
+        }catch(e){
+          showLanding('Ese código no existe todavía. Crea una cuenta nueva o revisa el código.');
+        }
+      }
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
