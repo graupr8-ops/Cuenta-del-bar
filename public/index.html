@@ -71,6 +71,7 @@
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
       <button class="btn btn-ghost" id="copyLinkBtn" style="flex:1 1 45%;font-size:.85rem;padding:9px 10px;">🔗 Copiar enlace</button>
+      <button class="btn btn-ghost" id="miCuentaBtn" style="flex:1 1 45%;font-size:.85rem;padding:9px 10px;">🙋 Mi cuenta</button>
       <button class="btn btn-ghost" id="totalsBtn" style="flex:1 1 45%;font-size:.85rem;padding:9px 10px;">🔢 Totales pedidos</button>
       <button class="btn btn-ghost" id="pricesBtn" style="flex:1 1 45%;font-size:.85rem;padding:9px 10px;">💶 Precios</button>
       <button class="btn btn-ghost" id="summaryBtn" style="flex:1 1 45%;font-size:.85rem;padding:9px 10px;">👥 Por persona</button>
@@ -78,8 +79,15 @@
   </header>
 
   <main style="padding:14px 16px 150px;max-width:640px;margin:0 auto;">
+    <div id="miCuentaPanel" class="card hidden" style="padding:14px;margin-bottom:16px;">
+      <h3 style="margin:0 0 8px;font-size:1rem;" id="miCuentaTitle">Mi cuenta</h3>
+      <div id="miCuentaBody" style="font-size:.9rem;"></div>
+      <p style="font-size:.75rem;color:var(--text-dim);margin:8px 0 0;">Solo lo que has pedido tú en este móvil (según el nombre con el que entraste).</p>
+    </div>
+
     <div id="totalsPanel" class="card hidden" style="padding:14px;margin-bottom:16px;">
       <h3 style="margin:0 0 8px;font-size:1rem;">Total de cosas pedidas</h3>
+      <div id="moneyBreakdown" style="font-size:.9rem;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border);"></div>
       <div id="totalsBody" style="font-size:.9rem;"></div>
       <p style="font-size:.75rem;color:var(--text-dim);margin:8px 0 0;">Cuenta de unidades pedidas de cada cosa, aunque esté pagada aparte.</p>
     </div>
@@ -93,7 +101,7 @@
     <div id="summaryPanel" class="card hidden" style="padding:14px;margin-bottom:16px;">
       <h3 style="margin:0 0 8px;font-size:1rem;">Resumen por persona</h3>
       <div id="summaryBody" style="font-size:.9rem;"></div>
-      <p style="font-size:.75rem;color:var(--text-dim);margin:8px 0 0;">No incluye lo pagado aparte ni lo pendiente de precio.</p>
+      <p style="font-size:.75rem;color:var(--text-dim);margin:8px 0 0;">Lo que ha pedido cada una. La cifra en negrita es lo pendiente de pagar en grupo (no incluye lo pagado aparte).</p>
     </div>
 
     <div id="feedList"></div>
@@ -298,15 +306,60 @@
 
   function computeUnitCounts(){
     var counts = {};
-    var grandTotal = 0;
+    var grandTotal = 0, grandPaid = 0, grandPending = 0;
     itemsCache.forEach(function(it){
       (it.products || []).forEach(function(p){
         if (p.label) customLabels[p.key] = p.label;
-        counts[p.key] = (counts[p.key] || 0) + p.qty;
+        if (!counts[p.key]) counts[p.key] = {total:0, paid:0, pending:0};
+        counts[p.key].total += p.qty;
         grandTotal += p.qty;
+        if (it.paidIndividually){
+          counts[p.key].paid += p.qty;
+          grandPaid += p.qty;
+        } else {
+          counts[p.key].pending += p.qty;
+          grandPending += p.qty;
+        }
       });
     });
-    return {counts: counts, grandTotal: grandTotal};
+    return {counts: counts, grandTotal: grandTotal, grandPaid: grandPaid, grandPending: grandPending};
+  }
+
+  function computeMoneyBreakdown(){
+    var total = 0, paidAside = 0, pendingCount = 0;
+    itemsCache.forEach(function(it){
+      (it.products || []).forEach(function(p){
+        var price = priceFor(p.key);
+        if (price === null){ pendingCount++; return; }
+        var sub = price * p.qty;
+        total += sub;
+        if (it.paidIndividually) paidAside += sub;
+      });
+    });
+    return {total: total, paidAside: paidAside, pending: total - paidAside, pendingCount: pendingCount};
+  }
+
+  function renderMoneyBreakdown(){
+    var box = el('moneyBreakdown');
+    box.innerHTML = '';
+    var m = computeMoneyBreakdown();
+    function row(label, value, bold){
+      var r = document.createElement('div');
+      r.style.cssText = 'display:flex;justify-content:space-between;padding:3px 0;' + (bold ? 'font-weight:800;' : '');
+      var n = document.createElement('span'); setText(n, label);
+      var v = document.createElement('span'); setText(v, formatEuro(value));
+      r.appendChild(n); r.appendChild(v);
+      return r;
+    }
+    box.appendChild(row('Total pedido', m.total, true));
+    box.appendChild(row('Ya pagado aparte', m.paidAside));
+    box.appendChild(row('Pendiente (a pagar en grupo)', m.pending, true));
+    if (m.pendingCount){
+      var note = document.createElement('p');
+      note.style.cssText = 'font-size:.75rem;color:var(--text-dim);margin:6px 0 0;';
+      setText(note, '(' + m.pendingCount + ' línea(s) todavía sin precio, no están incluidas)');
+      box.appendChild(note);
+    }
   }
 
   function renderAll(){
@@ -316,30 +369,108 @@
     var totals = computeTotals();
     setText(el('totalAmount'), formatEuro(totals.total));
     setText(el('pendingNote'), totals.pending ? (totals.pending + ' línea(s) sin precio todavía') : '');
-    renderSummary(totals.byPerson);
+    renderSummary();
+    renderMiCuenta();
+    renderMoneyBreakdown();
     renderTotals();
     renderPrices();
     renderFeed();
   }
 
-  function renderSummary(byPerson){
-    var body = el('summaryBody');
+  function computePersonBreakdown(filterName){
+    var persons = {}; // key (lowercase) -> {display, products:{key:qty}, total, paidAside, pendingCount}
+    itemsCache.forEach(function(it){
+      var display = (it.person || 'Sin nombre').trim() || 'Sin nombre';
+      var key = display.toLowerCase();
+      if (filterName && key !== filterName.trim().toLowerCase()) return;
+      if (!persons[key]) persons[key] = {display: display, products: {}, total: 0, paidAside: 0, pendingCount: 0};
+      var p = persons[key];
+      (it.products || []).forEach(function(prod){
+        if (prod.label) customLabels[prod.key] = prod.label;
+        p.products[prod.key] = (p.products[prod.key] || 0) + prod.qty;
+        var price = priceFor(prod.key);
+        if (price === null){ p.pendingCount++; return; }
+        var sub = price * prod.qty;
+        p.total += sub;
+        if (it.paidIndividually) p.paidAside += sub;
+      });
+    });
+    return persons;
+  }
+
+  function buildPersonCard(p, showName){
+    var card = document.createElement('div');
+    card.style.cssText = 'padding:8px 0;border-bottom:1px solid var(--border);';
+
+    var head = document.createElement('div');
+    head.style.cssText = 'display:flex;justify-content:space-between;font-weight:800;';
+    var n = document.createElement('span'); setText(n, showName ? p.display : 'Pendiente de pagar');
+    var v = document.createElement('span'); setText(v, formatEuro(p.total - p.paidAside));
+    head.appendChild(n); head.appendChild(v);
+    card.appendChild(head);
+
+    var keys = Object.keys(p.products).sort(function(a,b){ return p.products[b] - p.products[a]; });
+    if (keys.length){
+      var detail = document.createElement('div');
+      detail.style.cssText = 'color:var(--text-dim);font-size:.82rem;margin-top:3px;';
+      setText(detail, keys.map(function(k){
+        return iconFor(k) + (p.products[k] > 1 ? ' x' + p.products[k] : '') + ' ' + labelFor(k);
+      }).join('  ·  '));
+      card.appendChild(detail);
+    }
+
+    if (p.paidAside > 0){
+      var paidLine = document.createElement('div');
+      paidLine.style.cssText = 'color:var(--ok);font-size:.82rem;margin-top:2px;';
+      setText(paidLine, '✅ Ya pagado aparte: ' + formatEuro(p.paidAside));
+      card.appendChild(paidLine);
+    }
+    if (p.pendingCount){
+      var note = document.createElement('div');
+      note.style.cssText = 'color:var(--text-dim);font-size:.78rem;margin-top:2px;';
+      setText(note, '(' + p.pendingCount + ' producto(s) todavía sin precio)');
+      card.appendChild(note);
+    }
+    return card;
+  }
+
+  function renderMiCuenta(){
+    var body = el('miCuentaBody');
     body.innerHTML = '';
-    var names = Object.keys(byPerson).sort();
-    if (!names.length){
+    setText(el('miCuentaTitle'), 'Mi cuenta' + (myName ? ' · ' + myName : ''));
+    if (!myName){
+      var p0 = document.createElement('p');
+      p0.style.color = 'var(--text-dim)';
+      setText(p0, 'No se ha detectado tu nombre.');
+      body.appendChild(p0);
+      return;
+    }
+    var persons = computePersonBreakdown(myName);
+    var keys = Object.keys(persons);
+    if (!keys.length){
       var p = document.createElement('p');
       p.style.color = 'var(--text-dim)';
-      setText(p, 'Todavía no hay nada con precio puesto.');
+      setText(p, 'Todavía no has pedido nada.');
       body.appendChild(p);
       return;
     }
-    names.forEach(function(name){
-      var row = document.createElement('div');
-      row.style.cssText = 'display:flex;justify-content:space-between;padding:4px 0;';
-      var n = document.createElement('span'); setText(n, name);
-      var v = document.createElement('span'); v.style.fontWeight = '700'; setText(v, formatEuro(byPerson[name]));
-      row.appendChild(n); row.appendChild(v);
-      body.appendChild(row);
+    body.appendChild(buildPersonCard(persons[keys[0]], false));
+  }
+
+  function renderSummary(){
+    var body = el('summaryBody');
+    body.innerHTML = '';
+    var persons = computePersonBreakdown();
+    var keys = Object.keys(persons).sort(function(a,b){ return persons[a].display.localeCompare(persons[b].display); });
+    if (!keys.length){
+      var p = document.createElement('p');
+      p.style.color = 'var(--text-dim)';
+      setText(p, 'Todavía no hay nada pedido.');
+      body.appendChild(p);
+      return;
+    }
+    keys.forEach(function(key){
+      body.appendChild(buildPersonCard(persons[key], true));
     });
   }
 
@@ -347,7 +478,7 @@
     var body = el('totalsBody');
     body.innerHTML = '';
     var data = computeUnitCounts();
-    var keys = Object.keys(data.counts).sort(function(a,b){ return data.counts[b] - data.counts[a]; });
+    var keys = Object.keys(data.counts).sort(function(a,b){ return data.counts[b].total - data.counts[a].total; });
     if (!keys.length){
       var p = document.createElement('p');
       p.style.color = 'var(--text-dim)';
@@ -356,21 +487,46 @@
       return;
     }
     keys.forEach(function(key){
+      var c = data.counts[key];
       var row = document.createElement('div');
-      row.style.cssText = 'display:flex;justify-content:space-between;padding:4px 0;';
+      row.style.cssText = 'padding:6px 0;border-bottom:1px solid var(--border);';
+
+      var top = document.createElement('div');
+      top.style.cssText = 'display:flex;justify-content:space-between;';
       var n = document.createElement('span');
+      n.style.fontWeight = '700';
       setText(n, iconFor(key) + ' ' + labelFor(key));
       var v = document.createElement('span');
       v.style.fontWeight = '700';
-      setText(v, 'x' + data.counts[key]);
-      row.appendChild(n); row.appendChild(v);
+      setText(v, 'x' + c.total);
+      top.appendChild(n); top.appendChild(v);
+
+      var detail = document.createElement('div');
+      detail.style.cssText = 'display:flex;gap:10px;color:var(--text-dim);font-size:.82rem;margin-top:2px;';
+      var paidSpan = document.createElement('span');
+      setText(paidSpan, '✅ Pagados x' + c.paid);
+      var pendingSpan = document.createElement('span');
+      setText(pendingSpan, '⏳ Pendientes x' + c.pending);
+      detail.appendChild(paidSpan); detail.appendChild(pendingSpan);
+
+      row.appendChild(top);
+      row.appendChild(detail);
       body.appendChild(row);
     });
     var totalRow = document.createElement('div');
-    totalRow.style.cssText = 'display:flex;justify-content:space-between;padding:8px 0 0;margin-top:6px;border-top:1px solid var(--border);font-weight:800;';
+    totalRow.style.cssText = 'padding:8px 0 0;margin-top:4px;';
+    var totalTop = document.createElement('div');
+    totalTop.style.cssText = 'display:flex;justify-content:space-between;font-weight:800;';
     var tn = document.createElement('span'); setText(tn, 'Total unidades');
-    var tv = document.createElement('span'); setText(tv, data.grandTotal);
-    totalRow.appendChild(tn); totalRow.appendChild(tv);
+    var tv = document.createElement('span'); setText(tv, 'x' + data.grandTotal);
+    totalTop.appendChild(tn); totalTop.appendChild(tv);
+    var totalDetail = document.createElement('div');
+    totalDetail.style.cssText = 'display:flex;gap:10px;color:var(--text-dim);font-size:.82rem;margin-top:2px;';
+    var tp = document.createElement('span'); setText(tp, '✅ Pagadas x' + data.grandPaid);
+    var tq = document.createElement('span'); setText(tq, '⏳ Pendientes x' + data.grandPending);
+    totalDetail.appendChild(tp); totalDetail.appendChild(tq);
+    totalRow.appendChild(totalTop);
+    totalRow.appendChild(totalDetail);
     body.appendChild(totalRow);
   }
 
@@ -618,12 +774,13 @@
       setTimeout(function(){ setText(el('copyLinkBtn'), '🔗 Copiar enlace'); }, 2200);
     });
     function togglePanel(id){
-      var panels = ['totalsPanel', 'pricesPanel', 'summaryPanel'];
+      var panels = ['miCuentaPanel', 'totalsPanel', 'pricesPanel', 'summaryPanel'];
       panels.forEach(function(p){
         if (p === id) el(p).classList.toggle('hidden');
         else el(p).classList.add('hidden');
       });
     }
+    el('miCuentaBtn').addEventListener('click', function(){ togglePanel('miCuentaPanel'); });
     el('totalsBtn').addEventListener('click', function(){ togglePanel('totalsPanel'); });
     el('pricesBtn').addEventListener('click', function(){ togglePanel('pricesPanel'); });
     el('summaryBtn').addEventListener('click', function(){ togglePanel('summaryPanel'); });
